@@ -64,7 +64,10 @@ export default function MemberDashboardPage() {
   }, [showToast]);
 
   useEffect(() => {
-    void loadDashboard();
+    const t = setTimeout(() => {
+      void loadDashboard();
+    }, 0);
+    return () => clearTimeout(t);
   }, [loadDashboard]);
 
   const handleConfirmSettlement = async (settlementId: string) => {

@@ -99,7 +99,10 @@ export default function GroupDetailsPage() {
   }, [groupId, showToast]);
 
   useEffect(() => {
-    void loadDetails();
+    const t = setTimeout(() => {
+      void loadDetails();
+    }, 0);
+    return () => clearTimeout(t);
   }, [loadDetails]);
 
   const handleAddMember = async (e: React.FormEvent) => {

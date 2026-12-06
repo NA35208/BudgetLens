@@ -59,10 +59,6 @@ function ExpensesWorkspace() {
   const [category, setCategory] = useState("Groceries");
   const [paidBy, setPaidBy] = useState("");
   const [expenseDate, setExpenseDate] = useState("2026-12-06");
-
-  useEffect(() => {
-    setExpenseDate(new Date().toISOString().slice(0, 10));
-  }, []);
   const [notes, setNotes] = useState("");
   const [splitMethod, setSplitMethod] = useState<SplitMethod>("equal");
   const [selectedParticipants, setSelectedParticipants] = useState<string[]>([]);
@@ -93,7 +89,10 @@ function ExpensesWorkspace() {
   }, [showToast]);
 
   useEffect(() => {
-    void loadData();
+    const t = setTimeout(() => {
+      void loadData();
+    }, 0);
+    return () => clearTimeout(t);
   }, [loadData]);
 
   const selectedGroup = useMemo(
@@ -143,7 +142,10 @@ function ExpensesWorkspace() {
 
   useEffect(() => {
     if (!loading && groups.length > 0 && searchParams.get("new") === "1") {
-      openNewModal(searchParams.get("groupId") || undefined);
+      const t = setTimeout(() => {
+        openNewModal(searchParams.get("groupId") || undefined);
+      }, 0);
+      return () => clearTimeout(t);
     }
   }, [loading, groups.length, searchParams, openNewModal]);
 

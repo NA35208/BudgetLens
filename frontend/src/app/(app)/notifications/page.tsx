@@ -38,7 +38,10 @@ export default function NotificationsPage() {
   }, [filter, showToast]);
 
   useEffect(() => {
-    void loadNotifications();
+    const t = setTimeout(() => {
+      void loadNotifications();
+    }, 0);
+    return () => clearTimeout(t);
   }, [loadNotifications]);
 
   const handleMarkRead = async (id: string) => {

@@ -16,7 +16,6 @@ import {
   Settings,
   ShieldAlert,
   ShieldCheck,
-  Users,
 } from "lucide-react";
 import { Badge, severityTone, statusTone } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -34,7 +33,6 @@ import {
   UserProfile,
 } from "@/lib/api";
 import { formatCurrency, formatRelativeTime, formatShortDate } from "@/lib/format";
-export const instant = false;
 interface AdminOverviewData {
   isPlatformAdmin: boolean;
   stats: {
@@ -112,7 +110,10 @@ export default function AdminDashboardPage() {
   }, [showToast]);
 
   useEffect(() => {
-    void loadAdminOverview();
+    const t = setTimeout(() => {
+      void loadAdminOverview();
+    }, 0);
+    return () => clearTimeout(t);
   }, [loadAdminOverview]);
 
   const openGroupConfig = (group: GroupItem) => {

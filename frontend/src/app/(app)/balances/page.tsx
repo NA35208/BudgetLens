@@ -67,7 +67,10 @@ export default function BalancesPage() {
   }, [selectedGroupId, showToast]);
 
   useEffect(() => {
-    void loadBalances();
+    const t = setTimeout(() => {
+      void loadBalances();
+    }, 0);
+    return () => clearTimeout(t);
   }, [loadBalances]);
 
   const handleQuickSettle = async (e: React.FormEvent) => {

@@ -93,7 +93,10 @@ export default function GroupsPage() {
   }, [statusFilter, showToast]);
 
   useEffect(() => {
-    void loadGroups();
+    const t = setTimeout(() => {
+      void loadGroups();
+    }, 0);
+    return () => clearTimeout(t);
   }, [loadGroups]);
 
   const openCreateModal = () => {

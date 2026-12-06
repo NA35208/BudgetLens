@@ -36,10 +36,6 @@ export default function SettlementsPage() {
   const [receivedBy, setReceivedBy] = useState("");
   const [amount, setAmount] = useState("");
   const [paymentDate, setPaymentDate] = useState("2026-12-06");
-
-  useEffect(() => {
-    setPaymentDate(new Date().toISOString().slice(0, 10));
-  }, []);
   const [paymentMethod, setPaymentMethod] = useState("bank_transfer");
   const [status, setStatus] = useState<"pending" | "completed">("pending");
   const [notes, setNotes] = useState("");
@@ -77,7 +73,10 @@ export default function SettlementsPage() {
   }, [groupId, showToast]);
 
   useEffect(() => {
-    void loadData();
+    const t = setTimeout(() => {
+      void loadData();
+    }, 0);
+    return () => clearTimeout(t);
   }, [loadData]);
 
   const activeGroup = useMemo(
@@ -194,7 +193,10 @@ export default function SettlementsPage() {
           <button
             type="button"
             disabled={groups.length === 0}
-            onClick={() => setModalOpen(true)}
+            onClick={() => {
+              setPaymentDate(new Date().toISOString().slice(0, 10));
+              setModalOpen(true);
+            }}
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
           >
             <Plus className="h-4 w-4" />
@@ -243,7 +245,10 @@ export default function SettlementsPage() {
               groups.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => setModalOpen(true)}
+                  onClick={() => {
+              setPaymentDate(new Date().toISOString().slice(0, 10));
+              setModalOpen(true);
+            }}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] px-4 py-2 text-sm font-semibold text-white"
                 >
                   <HandCoins className="h-4 w-4" />

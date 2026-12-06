@@ -61,7 +61,10 @@ export default function AlertsPage() {
   }, [showToast]);
 
   useEffect(() => {
-    void loadData();
+    const t = setTimeout(() => {
+      void loadData();
+    }, 0);
+    return () => clearTimeout(t);
   }, [loadData]);
 
   const handleSubmitReview = async (e: React.FormEvent) => {

@@ -46,27 +46,30 @@ export default function MonthlyDigestPage() {
   ]);
 
   useEffect(() => {
-    const now = new Date();
-    const current = `${now.getUTCFullYear()}-${String(
-      now.getUTCMonth() + 1
-    ).padStart(2, "0")}`;
-    setMonth(current);
-    setMonthOptions(
-      Array.from({ length: 6 }, (_, idx) => {
-        const d = new Date(
-          Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - idx, 1)
-        );
-        const val = `${d.getUTCFullYear()}-${String(
-          d.getUTCMonth() + 1
-        ).padStart(2, "0")}`;
-        const label = d.toLocaleDateString("en-US", {
-          month: "long",
-          year: "numeric",
-          timeZone: "UTC",
-        });
-        return { val, label };
-      })
-    );
+    const t = setTimeout(() => {
+      const now = new Date();
+      const current = `${now.getUTCFullYear()}-${String(
+        now.getUTCMonth() + 1
+      ).padStart(2, "0")}`;
+      setMonth(current);
+      setMonthOptions(
+        Array.from({ length: 6 }, (_, idx) => {
+          const d = new Date(
+            Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - idx, 1)
+          );
+          const val = `${d.getUTCFullYear()}-${String(
+            d.getUTCMonth() + 1
+          ).padStart(2, "0")}`;
+          const label = d.toLocaleDateString("en-US", {
+            month: "long",
+            year: "numeric",
+            timeZone: "UTC",
+          });
+          return { val, label };
+        })
+      );
+    }, 0);
+    return () => clearTimeout(t);
   }, []);
   const [groupId, setGroupId] = useState("all");
   const [groups, setGroups] = useState<GroupItem[]>([]);
@@ -116,8 +119,11 @@ export default function MonthlyDigestPage() {
   );
 
   useEffect(() => {
-    setLoading(true);
-    void loadGroupsAndDigest(false);
+    const t = setTimeout(() => {
+      setLoading(true);
+      void loadGroupsAndDigest(false);
+    }, 0);
+    return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [month, groupId]);
 
