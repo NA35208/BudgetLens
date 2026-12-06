@@ -1,0 +1,218 @@
+import { Response } from "express";
+import { Types } from "mongoose";
+import { AuthenticatedRequest } from "../middlewares/auth.middleware";
+import { Expense } from "../models/Expense";
+import { Group } from "../models/Group";
+import { Settlement } from "../models/Settlement";
+import { createNotifications, recordAuditLog } from "../services/audit.service";
+import { computeGroupBalances } from "../services/finance.service";
+import { ApiError } from "../utils/ApiError";
+import { asyncHandler } from "../utils/asyncHandler";
+
+export const listSettlements = asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
+  const userId = req.user!._id;
+  const { groupId, status } = req.query;
+
+  let allowedGroupIds: Types.ObjectId[] = [];
+  if (req.user!.role === "admin" && req.query.scope === "all") {
+    const allGroups = await Group.find({}, "_id");
+    allowedGroupIds = allGroups.map((g) => g._id);
+  } else {
+    const myGroups = await Group.find({ "members.user": userId }, "_id");
+    allowedGroupIds = myGroups.map((g) => g._id);
+  }
+
+  const query: Record<string, unknown> = { group: { $in: allowedGroupIds } };
+  if (groupId && typeof groupId === "string" && groupId !== "all") query.group = new Types.ObjectId(groupId);
+  if (status && typeof status === "string" && status !== "all") query.status = status;
+
+  const settlements = await Settlement.find(query)
+    .populate("group", "name currency")
+    .populate("paidBy", "name email avatar")
+    .populate("receivedBy", "name email avatar")
+    .populate("confirmedBy", "name email")
+    .sort({ paymentDate: -1, createdAt: -1 });
+
+  res.status(200).json({ success: true, data: { settlements } });
+});
+
+export const createSettlement = asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
+  const user = req.user!;
+  const { groupId, paidBy, receivedBy, amount, currency, paymentDate, paymentMethod, notes, status } = req.body;
+
+  if (paidBy === receivedBy) throw new ApiError(400, "Payer and receiver cannot be the same member");
+
+  const group = await Group.findById(groupId);
+  if (!group) throw new ApiError(404, "Group not found");
+
+  const isMember = group.members.some((m) => m.user.toString() === user._id.toString()) || user.role === "admin";
+  if (!isMember) throw new ApiError(403, "You are not a member of this group");
+
+  const memberIds = new Set(group.members.map((m) => m.user.toString()));
+  if (!memberIds.has(paidBy) || !memberIds.has(receivedBy)) {
+    throw new ApiError(400, "Both payer and receiver must be members of the group");
+  }
+
+  const finalStatus = status || "pending";
+  const settlement = await Settlement.create({
+    group: group._id,
+    paidBy: new Types.ObjectId(paidBy),
+    receivedBy: new Types.ObjectId(receivedBy),
+    amount,
+    currency: currency || group.currency,
+    status: finalStatus,
+    paymentDate: paymentDate ? new Date(paymentDate) : new Date(),
+    paymentMethod,
+    notes,
+    createdBy: user._id,
+    confirmedBy: finalStatus === "completed" ? user._id : undefined,
+    confirmedAt: finalStatus === "completed" ? new Date() : undefined,
+  });
+
+  const populated = await Settlement.findById(settlement._id)
+    .populate("group", "name currency")
+    .populate("paidBy", "name email avatar")
+    .populate("receivedBy", "name email avatar")
+    .populate("confirmedBy", "name email");
+
+  const targetId = paidBy === user._id.toString() ? receivedBy : paidBy;
+  await createNotifications([
+    {
+      userId: targetId,
+      groupId: group._id,
+      type: finalStatus === "completed" ? "settlement_confirmed" : "settlement_proposed",
+      title: finalStatus === "completed" ? `Settlement completed in ${group.name}` : `Settlement proposed in ${group.name}`,
+      message: `${user.name} recorded a ${finalStatus} settlement of ${amount.toFixed(2)} ${settlement.currency}.`,
+      relatedId: settlement._id.toString(),
+      link: "/settlements",
+    },
+  ]);
+
+  await recordAuditLog({
+    actorId: user._id,
+    actorName: user.name,
+    groupId: group._id,
+    action: "SETTLEMENT_CREATED",
+    entityType: "settlement",
+    entityId: settlement._id.toString(),
+    details: { amount, currency: settlement.currency, status: finalStatus },
+    ipAddress: req.ip,
+  });
+
+  res.status(201).json({ success: true, message: "Settlement recorded successfully", data: { settlement: populated } });
+});
+
+export const updateSettlementStatus = asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
+  const user = req.user!;
+  const settlement = await Settlement.findById(req.params.settlementId);
+  if (!settlement) throw new ApiError(404, "Settlement not found");
+
+  const group = await Group.findById(settlement.group);
+  if (!group) throw new ApiError(404, "Group not found");
+
+  const member = group.members.find((m) => m.user.toString() === user._id.toString());
+  const isParty =
+    settlement.paidBy.toString() === user._id.toString() ||
+    settlement.receivedBy.toString() === user._id.toString() ||
+    member?.role === "admin" ||
+    user.role === "admin";
+  if (!isParty) throw new ApiError(403, "You are not authorized to update this settlement");
+
+  const { status, notes } = req.body;
+  settlement.status = status;
+  if (notes !== undefined) settlement.notes = notes;
+  if (status === "completed") {
+    settlement.confirmedBy = user._id;
+    settlement.confirmedAt = new Date();
+  }
+  await settlement.save();
+
+  const populated = await Settlement.findById(settlement._id)
+    .populate("group", "name currency")
+    .populate("paidBy", "name email avatar")
+    .populate("receivedBy", "name email avatar")
+    .populate("confirmedBy", "name email");
+
+  const otherPartyId = settlement.paidBy.toString() === user._id.toString() ? settlement.receivedBy : settlement.paidBy;
+  await createNotifications([
+    {
+      userId: otherPartyId,
+      groupId: group._id,
+      type: status === "cancelled" ? "settlement_cancelled" : "settlement_confirmed",
+      title: `Settlement ${status} in ${group.name}`,
+      message: `${user.name} marked settlement of ${settlement.amount.toFixed(2)} ${settlement.currency} as ${status}.`,
+      relatedId: settlement._id.toString(),
+      link: "/settlements",
+    },
+  ]);
+
+  await recordAuditLog({
+    actorId: user._id,
+    actorName: user.name,
+    groupId: group._id,
+    action: `SETTLEMENT_${status.toUpperCase()}`,
+    entityType: "settlement",
+    entityId: settlement._id.toString(),
+    details: { amount: settlement.amount, status },
+    ipAddress: req.ip,
+  });
+
+  res.status(200).json({ success: true, message: `Settlement marked as ${status}`, data: { settlement: populated } });
+});
+
+export const getBalancesOverview = asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
+  const userId = req.user!._id;
+  const { groupId } = req.query;
+
+  const groupQuery: Record<string, unknown> = { "members.user": userId };
+  if (groupId && typeof groupId === "string" && groupId !== "all") groupQuery._id = new Types.ObjectId(groupId);
+
+  const groups = await Group.find(groupQuery).populate("members.user", "name email avatar role");
+  const groupIds = groups.map((g) => g._id);
+
+  const [expenses, settlements] = await Promise.all([
+    Expense.find({ group: { $in: groupIds } })
+      .populate("paidBy", "name email avatar")
+      .populate("shares.user", "name email avatar"),
+    Settlement.find({ group: { $in: groupIds } })
+      .populate("paidBy", "name email avatar")
+      .populate("receivedBy", "name email avatar"),
+  ]);
+
+  const reports = groups.map((group) => {
+    const gId = group._id.toString();
+    return computeGroupBalances({
+      groupId: gId,
+      groupName: group.name,
+      currency: group.currency,
+      members: group.members as unknown as {
+        user: { _id: Types.ObjectId; name: string; email: string; avatar?: string };
+        role: string;
+      }[],
+      expenses: expenses.filter((e) => e.group.toString() === gId) as never,
+      settlements: settlements.filter((s) => s.group.toString() === gId) as never,
+    });
+  });
+
+  let amountIOwe = 0;
+  let amountOwedToMe = 0;
+  for (const r of reports) {
+    const me = r.memberBalances.find((m) => m.userId === userId.toString());
+    if (me) {
+      if (me.netBalance < 0) amountIOwe += Math.abs(me.netBalance);
+      else if (me.netBalance > 0) amountOwedToMe += me.netBalance;
+    }
+  }
+
+  res.status(200).json({
+    success: true,
+    data: {
+      summary: {
+        amountIOwe: Number(amountIOwe.toFixed(2)),
+        amountOwedToMe: Number(amountOwedToMe.toFixed(2)),
+        netBalance: Number((amountOwedToMe - amountIOwe).toFixed(2)),
+      },
+      groupReports: reports,
+    },
+  });
+});
