@@ -1,0 +1,14 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const settlement_controller_1 = require("../controllers/settlement.controller");
+const auth_middleware_1 = require("../middlewares/auth.middleware");
+const validate_middleware_1 = require("../middlewares/validate.middleware");
+const settlement_validator_1 = require("../validators/settlement.validator");
+const router = (0, express_1.Router)();
+router.use(auth_middleware_1.authenticate);
+router.get("/balances", settlement_controller_1.getBalancesOverview);
+router.get("/", settlement_controller_1.listSettlements);
+router.post("/", (0, validate_middleware_1.validateBody)(settlement_validator_1.createSettlementSchema), settlement_controller_1.createSettlement);
+router.patch("/:settlementId/status", (0, validate_middleware_1.validateBody)(settlement_validator_1.updateSettlementStatusSchema), settlement_controller_1.updateSettlementStatus);
+exports.default = router;

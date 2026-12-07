@@ -1,0 +1,11 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const admin_controller_1 = require("../controllers/admin.controller");
+const auth_middleware_1 = require("../middlewares/auth.middleware");
+const router = (0, express_1.Router)();
+router.use(auth_middleware_1.authenticate);
+router.get("/overview", admin_controller_1.getAdminOverview);
+router.patch("/groups/:groupId", admin_controller_1.adminUpdateGroupConfig);
+router.patch("/users/:userId", auth_middleware_1.requirePlatformAdmin, admin_controller_1.adminUpdateUser);
+exports.default = router;

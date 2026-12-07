@@ -1,0 +1,18 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const group_controller_1 = require("../controllers/group.controller");
+const auth_middleware_1 = require("../middlewares/auth.middleware");
+const validate_middleware_1 = require("../middlewares/validate.middleware");
+const group_validator_1 = require("../validators/group.validator");
+const router = (0, express_1.Router)();
+router.use(auth_middleware_1.authenticate);
+router.get("/", group_controller_1.listMyGroups);
+router.post("/", (0, validate_middleware_1.validateBody)(group_validator_1.createGroupSchema), group_controller_1.createGroup);
+router.get("/:groupId", (0, auth_middleware_1.requireGroupMember)("groupId"), group_controller_1.getGroupDetails);
+router.patch("/:groupId", (0, auth_middleware_1.requireGroupMember)("groupId"), auth_middleware_1.requireGroupAdmin, (0, validate_middleware_1.validateBody)(group_validator_1.updateGroupSchema), group_controller_1.updateGroup);
+router.delete("/:groupId", (0, auth_middleware_1.requireGroupMember)("groupId"), auth_middleware_1.requireGroupAdmin, group_controller_1.deleteOrArchiveGroup);
+router.post("/:groupId/members", (0, auth_middleware_1.requireGroupMember)("groupId"), auth_middleware_1.requireGroupAdmin, (0, validate_middleware_1.validateBody)(group_validator_1.addMemberSchema), group_controller_1.addGroupMember);
+router.patch("/:groupId/members/:userId", (0, auth_middleware_1.requireGroupMember)("groupId"), auth_middleware_1.requireGroupAdmin, (0, validate_middleware_1.validateBody)(group_validator_1.updateMemberRoleSchema), group_controller_1.updateGroupMemberRole);
+router.delete("/:groupId/members/:userId", (0, auth_middleware_1.requireGroupMember)("groupId"), auth_middleware_1.requireGroupAdmin, group_controller_1.removeGroupMember);
+exports.default = router;

@@ -1,0 +1,15 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const ai_controller_1 = require("../controllers/ai.controller");
+const auth_middleware_1 = require("../middlewares/auth.middleware");
+const validate_middleware_1 = require("../middlewares/validate.middleware");
+const ai_validator_1 = require("../validators/ai.validator");
+const router = (0, express_1.Router)();
+router.use(auth_middleware_1.authenticate);
+router.post("/ai/suggest-split", (0, validate_middleware_1.validateBody)(ai_validator_1.suggestSplitRequestSchema), ai_controller_1.suggestExpenseSplit);
+router.get("/alerts", ai_controller_1.listAlerts);
+router.patch("/alerts/:alertId/review", (0, validate_middleware_1.validateBody)(ai_validator_1.reviewAlertSchema), ai_controller_1.reviewAlert);
+router.get("/digests", ai_controller_1.getOrGenerateMonthlyDigest);
+router.post("/digests/generate", ai_controller_1.getOrGenerateMonthlyDigest);
+exports.default = router;
