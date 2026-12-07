@@ -6,7 +6,7 @@ import requests
 
 def call_llm_json(system_prompt: str, user_prompt: str) -> Optional[Dict[str, Any]]:
     """
-    Calls an OpenAI-compatible chat completions endpoint requesting structured JSON.
+    Calls an AI chat completions endpoint requesting structured JSON.
     Returns None if no API key is configured or if the call fails, allowing clean fallback.
     """
     api_key = os.getenv("LLM_API_KEY") or os.getenv("OPENAI_API_KEY")
