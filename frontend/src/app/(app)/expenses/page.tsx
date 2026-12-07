@@ -103,6 +103,28 @@ function ExpensesWorkspace() {
     () => groups.find((g) => g._id === groupId) || groups[0],
     [groups, groupId]
   );
+  const isViewerInSelectedGroup =
+    selectedGroup?.members.find((m) => m.user._id === user?.id)?.role === "viewer" &&
+    user?.role !== "admin";
+
+  const canCreateExpenseInGroup = useCallback(
+    (targetGroupId: string) => {
+      if (user?.role === "admin") return true;
+      const targetGroup = groups.find((g) => g._id === targetGroupId);
+      return targetGroup?.members.some((m) => m.user._id === user?.id) ?? false;
+    },
+    [groups, user?.id, user?.role]
+  );
+
+  const canManageExpenseInGroup = useCallback(
+    (targetGroupId: string) => {
+      if (user?.role === "admin") return true;
+      const targetGroup = groups.find((g) => g._id === targetGroupId);
+      const member = targetGroup?.members.find((m) => m.user._id === user?.id);
+      return member?.role === "admin" || member?.role === "member";
+    },
+    [groups, user?.id, user?.role]
+  );
 
   const initializeFormForGroup = useCallback(
     (grp: GroupItem | undefined) => {
@@ -128,6 +150,12 @@ function ExpensesWorkspace() {
 
   const openNewModal = useCallback(
     (presetGroupId?: string) => {
+      const targetGrp =
+        groups.find((g) => g._id === presetGroupId) || groups[0];
+      if (targetGrp && !canCreateExpenseInGroup(targetGrp._id)) {
+        showToast({ type: "error", title: "No group access" });
+        return;
+      }
       setEditingExpense(null);
       setTitle("");
       setDescription("");
@@ -136,12 +164,10 @@ function ExpensesWorkspace() {
       setExpenseDate(new Date().toISOString().slice(0, 10));
       setAiSuggestion(null);
       setAiSuggestedFlag(false);
-      const targetGrp =
-        groups.find((g) => g._id === presetGroupId) || groups[0];
       initializeFormForGroup(targetGrp);
       setModalOpen(true);
     },
-    [groups, initializeFormForGroup]
+    [groups, initializeFormForGroup, canCreateExpenseInGroup, showToast]
   );
 
   useEffect(() => {
@@ -154,6 +180,14 @@ function ExpensesWorkspace() {
   }, [loading, groups.length, searchParams, openNewModal]);
 
   const openEditModal = (exp: ExpenseItem) => {
+    if (!canManageExpenseInGroup(exp.group._id)) {
+      showToast({
+        type: "error",
+        title: "Limited group role",
+        description: "Viewers can log expenses they paid, but cannot edit existing expenses.",
+      });
+      return;
+    }
     setEditingExpense(exp);
     const grp = groups.find((g) => g._id === exp.group._id) || groups[0];
     setGroupId(exp.group._id);
@@ -531,15 +565,17 @@ function ExpensesWorkspace() {
               notes with AI.
             </p>
           </div>
-          <button
-            type="button"
-            disabled={groups.length === 0}
-            onClick={() => openNewModal()}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-blue-600/20 hover:bg-blue-700 disabled:opacity-50"
-          >
-            <Plus className="h-4 w-4" />
-            Add Expense
-          </button>
+          {groups.some((group) => canCreateExpenseInGroup(group._id)) && (
+            <button
+              type="button"
+              disabled={groups.length === 0}
+              onClick={() => openNewModal()}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-blue-600/20 hover:bg-blue-700 disabled:opacity-50"
+            >
+              <Plus className="h-4 w-4" />
+              Add Expense
+            </button>
+          )}
         </div>
 
         {/* Search & Filters */}
@@ -637,7 +673,7 @@ function ExpensesWorkspace() {
             title="No expenses match your filters"
             description="Add a shared expense or clear your current search filters."
             action={
-              groups.length > 0 && (
+              groups.some((group) => canCreateExpenseInGroup(group._id)) && (
                 <button
                   type="button"
                   onClick={() => openNewModal()}
@@ -721,24 +757,26 @@ function ExpensesWorkspace() {
                         {formatCurrency(exp.amount, exp.currency)}
                       </td>
                       <td className="py-4 px-5 text-right">
-                        <div className="inline-flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(exp)}
-                            title="Edit expense"
-                            className="rounded-lg p-1.5 text-[#667085] hover:bg-slate-100 hover:text-[#101828]"
-                          >
-                            <Edit3 className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeleteTarget(exp)}
-                            title="Delete expense"
-                            className="rounded-lg p-1.5 text-[#667085] hover:bg-red-50 hover:text-[#EF4444]"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
+                        {canManageExpenseInGroup(exp.group._id) && (
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(exp)}
+                              title="Edit expense"
+                              className="rounded-lg p-1.5 text-[#667085] hover:bg-slate-100 hover:text-[#101828]"
+                            >
+                              <Edit3 className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget(exp)}
+                              title="Delete expense"
+                              className="rounded-lg p-1.5 text-[#667085] hover:bg-red-50 hover:text-[#EF4444]"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -765,22 +803,24 @@ function ExpensesWorkspace() {
                     <span>
                       Paid by {exp.paidBy?.name} &bull; {formatShortDate(exp.expenseDate)}
                     </span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => openEditModal(exp)}
-                        className="font-semibold text-[#2563EB]"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDeleteTarget(exp)}
-                        className="font-semibold text-[#EF4444]"
-                      >
-                        Delete
-                      </button>
-                    </div>
+                    {canManageExpenseInGroup(exp.group._id) && (
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(exp)}
+                          className="font-semibold text-[#2563EB]"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(exp)}
+                          className="font-semibold text-[#EF4444]"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               ))}
@@ -970,9 +1010,12 @@ function ExpensesWorkspace() {
                 <select
                   value={paidBy}
                   onChange={(e) => setPaidBy(e.target.value)}
+                  disabled={isViewerInSelectedGroup}
                   className="w-full rounded-xl border border-[#D0D5DD] bg-white px-3.5 py-2.5 text-sm"
                 >
-                  {(selectedGroup?.members || []).map((m) => (
+                  {(selectedGroup?.members || [])
+                    .filter((m) => !isViewerInSelectedGroup || m.user._id === user?.id)
+                    .map((m) => (
                     <option key={m.user._id} value={m.user._id}>
                       {m.user.name}
                     </option>

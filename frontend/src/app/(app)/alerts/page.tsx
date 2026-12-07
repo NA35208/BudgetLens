@@ -14,6 +14,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Modal } from "@/components/ui/Modal";
 import { PageTransition } from "@/components/ui/MotionPrimitives";
 import { DashboardSkeleton } from "@/components/ui/Skeleton";
+import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
 import { AlertItem, ApiClientError, apiRequest, GroupItem } from "@/lib/api";
 import { formatCurrency, formatShortDate } from "@/lib/format";
@@ -25,6 +26,7 @@ const SEVERITY_LABEL: Record<string, string> = {
 };
 
 export default function AlertsPage() {
+  const { user } = useAuth();
   const { showToast } = useToast();
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
   const [groups, setGroups] = useState<GroupItem[]>([]);
@@ -114,6 +116,12 @@ export default function AlertsPage() {
     (a) => a.severity === "watch" && a.reviewStatus === "open"
   ).length;
   const infoCount = alerts.filter((a) => a.severity === "info").length;
+  const canReviewAlert = (alert: AlertItem) => {
+    if (user?.role === "admin") return true;
+    const group = groups.find((g) => g._id === alert.group?._id);
+    const role = group?.members.find((m) => m.user._id === user?.id)?.role;
+    return role === "admin" || role === "member";
+  };
 
   if (loading) return <DashboardSkeleton />;
 
@@ -251,28 +259,32 @@ export default function AlertsPage() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setReviewNotes(alert.reviewNotes || "");
-                        setReviewModal({ alert, nextStatus: "confirmed_legit" });
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#10B981] px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-600"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Confirm Legitimate
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setReviewNotes(alert.reviewNotes || "");
-                        setReviewModal({ alert, nextStatus: "follow_up" });
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100"
-                    >
-                      <Eye className="h-3.5 w-3.5" />
-                      Mark Follow-Up
-                    </button>
+                    {canReviewAlert(alert) && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReviewNotes(alert.reviewNotes || "");
+                            setReviewModal({ alert, nextStatus: "confirmed_legit" });
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-[#10B981] px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-600"
+                        >
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          Confirm Legitimate
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReviewNotes(alert.reviewNotes || "");
+                            setReviewModal({ alert, nextStatus: "follow_up" });
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          Mark Follow-Up
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
 

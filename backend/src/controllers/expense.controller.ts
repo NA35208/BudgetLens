@@ -195,8 +195,8 @@ export const createExpense = asyncHandler(async (req: AuthenticatedRequest, res:
 
   const memberEntry = group.members.find((m) => m.user.toString() === user._id.toString());
   if (!memberEntry && user.role !== "admin") throw new ApiError(403, "You are not a member of this group");
-  if (memberEntry?.role === "viewer" && user.role !== "admin") {
-    throw new ApiError(403, "Viewers have read-only access and cannot log expenses");
+  if (memberEntry?.role === "viewer" && paidBy !== user._id.toString()) {
+    throw new ApiError(403, "Viewers can only log expenses that they paid");
   }
 
   const memberIds = new Set(group.members.map((m) => m.user.toString()));

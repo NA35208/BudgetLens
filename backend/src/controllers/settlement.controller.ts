@@ -68,13 +68,8 @@ export const createSettlement = asyncHandler(async (req: AuthenticatedRequest, r
 
   const memberEntry = group.members.find((m) => m.user.toString() === user._id.toString());
   if (!memberEntry && user.role !== "admin") throw new ApiError(403, "You are not a member of this group");
-  if (
-    memberEntry?.role === "viewer" &&
-    user.role !== "admin" &&
-    paidBy !== user._id.toString() &&
-    receivedBy !== user._id.toString()
-  ) {
-    throw new ApiError(403, "Viewers can only record settlements involving themselves");
+  if (memberEntry?.role === "viewer" && user.role !== "admin") {
+    throw new ApiError(403, "Viewers can confirm assigned settlements but cannot create them");
   }
 
   const memberIds = new Set(group.members.map((m) => m.user.toString()));
@@ -148,6 +143,9 @@ export const updateSettlementStatus = asyncHandler(async (req: AuthenticatedRequ
   if (!isParty) throw new ApiError(403, "You are not authorized to update this settlement");
 
   const { status, notes } = req.body;
+  if (member?.role === "viewer" && user.role !== "admin" && status !== "completed") {
+    throw new ApiError(403, "Viewers can only confirm settlements assigned to them");
+  }
   settlement.status = status;
   if (notes !== undefined) settlement.notes = notes;
   if (status === "completed") {

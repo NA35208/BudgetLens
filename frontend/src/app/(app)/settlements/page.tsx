@@ -13,6 +13,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { ConfirmDialog, Modal } from "@/components/ui/Modal";
 import { PageTransition } from "@/components/ui/MotionPrimitives";
 import { DashboardSkeleton } from "@/components/ui/Skeleton";
+import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
 import {
   ApiClientError,
@@ -23,6 +24,7 @@ import {
 import { formatCurrency, formatShortDate } from "@/lib/format";
 
 export default function SettlementsPage() {
+  const { user } = useAuth();
   const { showToast } = useToast();
   const [settlements, setSettlements] = useState<SettlementItem[]>([]);
   const [groups, setGroups] = useState<GroupItem[]>([]);
@@ -51,6 +53,14 @@ export default function SettlementsPage() {
   } | null>(null);
   const [updatingStatus, setUpdatingStatus] = useState(false);
 
+  const getGroupRole = useCallback(
+    (group: GroupItem | undefined) =>
+      user?.role === "admin"
+        ? "admin"
+        : group?.members.find((m) => m.user._id === user?.id)?.role,
+    [user?.id, user?.role]
+  );
+
   const loadData = useCallback(async () => {
     try {
       const [stlRes, grpRes] = await Promise.all([
@@ -60,10 +70,18 @@ export default function SettlementsPage() {
       setSettlements(stlRes.settlements);
       setGroups(grpRes.groups);
       if (grpRes.groups.length > 0 && !groupId) {
-        const g = grpRes.groups[0];
+        const g =
+          grpRes.groups.find((group) => getGroupRole(group) !== "viewer") ||
+          grpRes.groups[0];
         setGroupId(g._id);
-        setPaidBy(g.members[0]?.user._id || "");
-        setReceivedBy(g.members[1]?.user._id || g.members[0]?.user._id || "");
+        const role = getGroupRole(g);
+        if (role === "viewer") {
+          setPaidBy(user?.id || g.members[0]?.user._id || "");
+          setReceivedBy(g.members.find((m) => m.user._id !== user?.id)?.user._id || user?.id || "");
+        } else {
+          setPaidBy(g.members[0]?.user._id || "");
+          setReceivedBy(g.members[1]?.user._id || g.members[0]?.user._id || "");
+        }
       }
     } catch (err) {
       showToast({
@@ -74,7 +92,7 @@ export default function SettlementsPage() {
     } finally {
       setLoading(false);
     }
-  }, [groupId, showToast]);
+  }, [getGroupRole, groupId, showToast, user]);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -88,12 +106,31 @@ export default function SettlementsPage() {
     [groups, groupId]
   );
 
+  const activeGroupRole = getGroupRole(activeGroup);
+  const canRecordSettlement = groups.some((group) => getGroupRole(group) !== "viewer");
+
+  const canChangeSettlement = (settlement: SettlementItem) =>
+    user?.role === "admin" ||
+    settlement.paidBy?._id === user?.id ||
+    settlement.receivedBy?._id === user?.id;
+
+  const canCancelSettlement = (settlement: SettlementItem) =>
+    getGroupRole(groups.find((group) => group._id === settlement.group?._id)) !== "viewer";
+
   const handleGroupChange = (nextId: string) => {
     setGroupId(nextId);
     const grp = groups.find((g) => g._id === nextId);
     if (grp) {
-      setPaidBy(grp.members[0]?.user._id || "");
-      setReceivedBy(grp.members[1]?.user._id || grp.members[0]?.user._id || "");
+      const role = user?.role === "admin"
+        ? "admin"
+        : grp.members.find((m) => m.user._id === user?.id)?.role;
+      if (role === "viewer") {
+        setPaidBy(user?.id || "");
+        setReceivedBy(grp.members.find((m) => m.user._id !== user?.id)?.user._id || user?.id || "");
+      } else {
+        setPaidBy(grp.members[0]?.user._id || "");
+        setReceivedBy(grp.members[1]?.user._id || grp.members[0]?.user._id || "");
+      }
     }
   };
 
@@ -214,18 +251,20 @@ export default function SettlementsPage() {
               tracking.
             </p>
           </div>
-          <button
-            type="button"
-            disabled={groups.length === 0}
-            onClick={() => {
-              setPaymentDate(new Date().toISOString().slice(0, 10));
-              setModalOpen(true);
-            }}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-          >
-            <Plus className="h-4 w-4" />
-            Record Settlement
-          </button>
+          {canRecordSettlement && (
+            <button
+              type="button"
+              disabled={groups.length === 0}
+              onClick={() => {
+                setPaymentDate(new Date().toISOString().slice(0, 10));
+                setModalOpen(true);
+              }}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#2563EB] px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+            >
+              <Plus className="h-4 w-4" />
+              Record Settlement
+            </button>
+          )}
         </div>
 
         {/* Filters */}
@@ -299,7 +338,7 @@ export default function SettlementsPage() {
             title="No settlements found"
             description="Record a settlement payment between group members to clear balances."
             action={
-              groups.length > 0 && (
+              canRecordSettlement && (
                 <button
                   type="button"
                   onClick={() => {
@@ -361,34 +400,40 @@ export default function SettlementsPage() {
                       </td>
                       <td className="py-4 px-5 text-right">
                         {stl.status === "pending" ? (
-                          <div className="inline-flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setConfirmAction({
-                                  settlement: stl,
-                                  nextStatus: "completed",
-                                })
-                              }
-                              className="inline-flex items-center gap-1 rounded-lg bg-[#10B981] px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-600"
-                            >
-                              <CheckCircle2 className="h-3.5 w-3.5" />
-                              Confirm
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setConfirmAction({
-                                  settlement: stl,
-                                  nextStatus: "cancelled",
-                                })
-                              }
-                              className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1 text-xs font-semibold text-[#EF4444] hover:bg-red-50"
-                            >
-                              <XCircle className="h-3.5 w-3.5" />
-                              Cancel
-                            </button>
-                          </div>
+                          canChangeSettlement(stl) ? (
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setConfirmAction({
+                                    settlement: stl,
+                                    nextStatus: "completed",
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 rounded-lg bg-[#10B981] px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-600"
+                              >
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                Confirm
+                              </button>
+                              {canCancelSettlement(stl) && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setConfirmAction({
+                                      settlement: stl,
+                                      nextStatus: "cancelled",
+                                    })
+                                  }
+                                  className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1 text-xs font-semibold text-[#EF4444] hover:bg-red-50"
+                                >
+                                  <XCircle className="h-3.5 w-3.5" />
+                                  Cancel
+                                </button>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-xs text-[#667085]">No action available</span>
+                          )
                         ) : (
                           <span className="text-xs text-[#667085]">
                             {stl.confirmedBy
@@ -406,12 +451,13 @@ export default function SettlementsPage() {
         )}
 
         {/* Record Settlement Modal */}
-        <Modal
-          open={modalOpen}
-          onClose={() => setModalOpen(false)}
-          title="Record Settlement"
-          subtitle="Log a repayment between two members of a group."
-        >
+        {canRecordSettlement && activeGroupRole !== "viewer" && (
+          <Modal
+            open={modalOpen}
+            onClose={() => setModalOpen(false)}
+            title="Record Settlement"
+            subtitle="Log a repayment between two members of a group."
+          >
           <form onSubmit={handleCreateSettlement} className="space-y-4">
             <div>
               <label className="block text-xs font-semibold text-[#101828] mb-1">
@@ -422,7 +468,7 @@ export default function SettlementsPage() {
                 onChange={(e) => handleGroupChange(e.target.value)}
                 className="w-full rounded-xl border border-[#D0D5DD] bg-white px-3.5 py-2.5 text-sm"
               >
-                {groups.map((g) => (
+                {groups.filter((g) => getGroupRole(g) !== "viewer").map((g) => (
                   <option key={g._id} value={g._id}>
                     {g.name} ({g.currency})
                   </option>
@@ -558,7 +604,8 @@ export default function SettlementsPage() {
               </button>
             </div>
           </form>
-        </Modal>
+          </Modal>
+        )}
 
         {/* Confirm Status Dialog */}
         <ConfirmDialog

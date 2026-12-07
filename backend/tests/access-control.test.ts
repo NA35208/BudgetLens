@@ -35,10 +35,13 @@ describe("Access control, RBAC, and group isolation", () => {
   let outsiderToken = "";
   let viewerToken = "";
   let ownerId = "";
+  let outsiderId = "";
+  let groupMateId = "";
   let viewerId = "";
   let groupId = "";
   let expenseId = "";
   let settlementId = "";
+  let unassignedSettlementId = "";
 
   before(async () => {
     server = app.listen(0);
@@ -69,6 +72,18 @@ describe("Access control, RBAC, and group isolation", () => {
     });
     assert.equal(outsiderReg.status, 201);
     outsiderToken = outsiderReg.body.data!.token as string;
+    outsiderId = (outsiderReg.body.data!.user as { id: string }).id;
+
+    const groupMateReg = await api("/auth/register", {
+      method: "POST",
+      body: JSON.stringify({
+        name: "Group Member Dave",
+        email: "dave.test@budgetlens.app",
+        password: "Password123!",
+      }),
+    });
+    assert.equal(groupMateReg.status, 201);
+    groupMateId = (groupMateReg.body.data!.user as { id: string }).id;
 
     const viewerReg = await api("/auth/register", {
       method: "POST",
@@ -111,6 +126,26 @@ describe("Access control, RBAC, and group isolation", () => {
       ownerToken
     );
     assert.equal(addViewerRes.status, 200);
+    const addedViewerGroup = addViewerRes.body.data!.group as {
+      members: { user: { _id: string }; role: string }[];
+    };
+    assert.equal(
+      addedViewerGroup.members.find((member) => member.user._id === viewerId)?.role,
+      "viewer"
+    );
+
+    const addMemberRes = await api(
+      `/groups/${groupId}/members`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          email: "dave.test@budgetlens.app",
+          role: "member",
+        }),
+      },
+      ownerToken
+    );
+    assert.equal(addMemberRes.status, 200);
 
     // Owner logs an expense with an unusual note so an alert is raised
     const expRes = await api(
@@ -153,6 +188,25 @@ describe("Access control, RBAC, and group isolation", () => {
     );
     assert.equal(stlRes.status, 201);
     settlementId = (stlRes.body.data!.settlement as { _id: string })._id;
+
+    const unassignedStlRes = await api(
+      "/settlements",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          groupId,
+          paidBy: ownerId,
+          receivedBy: groupMateId,
+          amount: 125,
+          currency: "MAD",
+          paymentMethod: "cash",
+          status: "pending",
+        }),
+      },
+      ownerToken
+    );
+    assert.equal(unassignedStlRes.status, 201);
+    unassignedSettlementId = (unassignedStlRes.body.data!.settlement as { _id: string })._id;
   });
 
   after(async () => {
@@ -194,14 +248,39 @@ describe("Access control, RBAC, and group isolation", () => {
     assert.equal(outsiderSpend, 0);
   });
 
-  it("blocks viewer from creating, editing, or deleting expenses and reviewing alerts or admin console", async () => {
+  it("allows viewers to log expenses they paid, but not edit or delete expenses or review alerts", async () => {
     const createRes = await api(
       "/expenses",
       {
         method: "POST",
         body: JSON.stringify({
           groupId,
-          title: "Unauthorized Viewer Expense",
+          title: "Viewer Expense Paid by Another Member",
+          amount: 100,
+          category: "Groceries",
+          paidBy: ownerId,
+          splitMethod: "equal",
+          splitBetween: [ownerId, viewerId],
+        }),
+      },
+      viewerToken
+    );
+    assert.equal(createRes.status, 403);
+
+    const unassignedRes = await api(
+      `/settlements/${unassignedSettlementId}/status`,
+      { method: "PATCH", body: JSON.stringify({ status: "completed" }) },
+      viewerToken
+    );
+    assert.equal(unassignedRes.status, 403);
+
+    const ownExpenseRes = await api(
+      "/expenses",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          groupId,
+          title: "Viewer Expense",
           amount: 100,
           category: "Groceries",
           paidBy: viewerId,
@@ -211,16 +290,17 @@ describe("Access control, RBAC, and group isolation", () => {
       },
       viewerToken
     );
-    assert.equal(createRes.status, 403);
+    assert.equal(ownExpenseRes.status, 201);
+    const viewerExpenseId = (ownExpenseRes.body.data!.expense as { _id: string })._id;
 
     const editRes = await api(
-      `/expenses/${expenseId}`,
+      `/expenses/${viewerExpenseId}`,
       { method: "PATCH", body: JSON.stringify({ title: "Tampered" }) },
       viewerToken
     );
     assert.equal(editRes.status, 403);
 
-    const deleteRes = await api(`/expenses/${expenseId}`, { method: "DELETE" }, viewerToken);
+    const deleteRes = await api(`/expenses/${viewerExpenseId}`, { method: "DELETE" }, viewerToken);
     assert.equal(deleteRes.status, 403);
 
     const alertsRes = await api(`/alerts?groupId=${groupId}`, {}, viewerToken);
@@ -242,6 +322,31 @@ describe("Access control, RBAC, and group isolation", () => {
   it("allows viewer to read group details and confirm a settlement involving themselves", async () => {
     const grpRes = await api(`/groups/${groupId}`, {}, viewerToken);
     assert.equal(grpRes.status, 200);
+
+    const createRes = await api(
+      "/settlements",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          groupId,
+          paidBy: viewerId,
+          receivedBy: ownerId,
+          amount: 10,
+          currency: "MAD",
+          paymentMethod: "cash",
+          status: "pending",
+        }),
+      },
+      viewerToken
+    );
+    assert.equal(createRes.status, 403);
+
+    const cancelRes = await api(
+      `/settlements/${settlementId}/status`,
+      { method: "PATCH", body: JSON.stringify({ status: "cancelled" }) },
+      viewerToken
+    );
+    assert.equal(cancelRes.status, 403);
 
     const confirmRes = await api(
       `/settlements/${settlementId}/status`,

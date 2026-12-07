@@ -28,7 +28,7 @@ BudgetLens uses **MongoDB** with Mongoose schemas because shared expense documen
 
 - **Platform Admin / Group Owner (`admin`)**: Configures group default split rules, categories, and lifecycle status (`active`, `paused`, `archived`), manages group members and roles, reviews all group activity, and inspects audit logs.
 - **Member / Organizer (`member`)**: Creates/joins groups, logs and updates shared expenses, accepts/adjusts AI split suggestions, reviews unusual-charge alerts, and records/confirms settlements.
-- **Viewer / Limited Member (`viewer`)**: Read-only access to group expenses, balances, alerts, digests, and settlement history; can confirm settlements involving themselves.
+- **Viewer / Limited Member (`viewer`)**: Can view shared expenses, balances, alerts, digests, and settlement history; log expenses they paid; confirm pending settlements involving themselves; and update their own profile and notification preferences. Viewers cannot edit or delete expenses, review alerts, or create or cancel settlements.
 
 All group membership and role checks are enforced on Express backend routes as well as frontend views.
 

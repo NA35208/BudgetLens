@@ -624,7 +624,7 @@ export default function GroupDetailsPage() {
                 className="w-full rounded-xl border border-[#D0D5DD] bg-white px-3.5 py-2.5 text-sm focus:border-[#2563EB] focus:outline-none"
               >
                 <option value="member">Member</option>
-                <option value="viewer">Viewer (Limited / Read-Only)</option>
+                <option value="viewer">Viewer (Limited)</option>
                 <option value="admin">Group Admin</option>
               </select>
             </div>
