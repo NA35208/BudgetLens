@@ -53,7 +53,13 @@ export const listAlerts = asyncHandler(async (req: AuthenticatedRequest, res: Re
   }
 
   const query: Record<string, unknown> = { group: { $in: allowedGroupIds } };
-  if (groupId && typeof groupId === "string" && groupId !== "all") query.group = new Types.ObjectId(groupId);
+  if (groupId && typeof groupId === "string" && groupId !== "all") {
+    const isAllowed = allowedGroupIds.some((id) => id.toString() === groupId);
+    if (!isAllowed) {
+      throw new ApiError(403, "You do not have access to this group's alerts");
+    }
+    query.group = new Types.ObjectId(groupId);
+  }
   if (severity && typeof severity === "string" && severity !== "all") query.severity = severity;
   if (reviewStatus && typeof reviewStatus === "string" && reviewStatus !== "all") query.reviewStatus = reviewStatus;
 
@@ -73,8 +79,13 @@ export const reviewAlert = asyncHandler(async (req: AuthenticatedRequest, res: R
   const group = await Group.findById(alert.group);
   if (!group) throw new ApiError(404, "Group not found");
 
-  const isMember = group.members.some((m) => m.user.toString() === req.user!._id.toString()) || req.user!.role === "admin";
-  if (!isMember) throw new ApiError(403, "You do not have access to review this alert");
+  const memberEntry = group.members.find((m) => m.user.toString() === req.user!._id.toString());
+  if (!memberEntry && req.user!.role !== "admin") {
+    throw new ApiError(403, "You do not have access to review this alert");
+  }
+  if (memberEntry?.role === "viewer" && req.user!.role !== "admin") {
+    throw new ApiError(403, "Viewers have read-only access and cannot modify alert status");
+  }
 
   const { reviewStatus, reviewNotes } = req.body;
   alert.reviewStatus = reviewStatus;
@@ -123,17 +134,32 @@ export const getOrGenerateMonthlyDigest = asyncHandler(async (req: Authenticated
 
   const forceRegenerate = req.method === "POST" || req.query.refresh === "true";
 
-  const myGroups = await Group.find({ "members.user": userId }).populate("members.user", "name email avatar role");
-  const targetGroups = groupId && groupId !== "all" ? myGroups.filter((g) => g._id.toString() === groupId) : myGroups;
-
-  if (groupId && groupId !== "all" && targetGroups.length === 0) {
-    throw new ApiError(403, "Group not found or access denied");
+  let targetGroups;
+  if (groupId && groupId !== "all") {
+    const requestedGroup = await Group.findById(groupId).populate("members.user", "name email avatar role");
+    if (!requestedGroup) {
+      throw new ApiError(404, "Group not found");
+    }
+    const hasAccess =
+      req.user!.role === "admin" ||
+      requestedGroup.members.some(
+        (m) => (m.user as unknown as { _id: Types.ObjectId })._id.toString() === userId.toString()
+      );
+    if (!hasAccess) {
+      throw new ApiError(403, "Group not found or access denied");
+    }
+    targetGroups = [requestedGroup];
+  } else {
+    targetGroups = await Group.find({ "members.user": userId }).populate("members.user", "name email avatar role");
   }
 
   const digestGroupObjId = groupId && groupId !== "all" ? new Types.ObjectId(groupId) : undefined;
+  const cacheFilter = digestGroupObjId
+    ? { month, group: digestGroupObjId }
+    : { month, group: null, generatedBy: req.user!._id };
 
   if (!forceRegenerate) {
-    const existing = await MonthlyDigest.findOne({ month, group: digestGroupObjId ?? null }).sort({ updatedAt: -1 });
+    const existing = await MonthlyDigest.findOne(cacheFilter).sort({ updatedAt: -1 });
     if (existing) {
       res.status(200).json({ success: true, data: { digest: existing } });
       return;
@@ -233,10 +259,10 @@ export const getOrGenerateMonthlyDigest = asyncHandler(async (req: Authenticated
   });
 
   const digest = await MonthlyDigest.findOneAndUpdate(
-    { month, group: digestGroupObjId ?? null },
+    cacheFilter,
     {
       month,
-      group: digestGroupObjId,
+      group: digestGroupObjId ?? null,
       generatedBy: req.user!._id,
       currency,
       totalSpending: Number(totalSpending.toFixed(2)),

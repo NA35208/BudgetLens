@@ -51,5 +51,5 @@ const monthlyDigestSchema = new mongoose_1.Schema({
     recommendations: { type: [String], default: [] },
     source: { type: String, enum: ["ai", "fallback"], default: "fallback" },
 }, { timestamps: true });
-monthlyDigestSchema.index({ month: 1, group: 1 });
+monthlyDigestSchema.index({ month: 1, group: 1, generatedBy: 1 });
 exports.MonthlyDigest = mongoose_1.default.model("MonthlyDigest", monthlyDigestSchema);

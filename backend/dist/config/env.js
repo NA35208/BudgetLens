@@ -14,8 +14,15 @@ const envSchema = zod_1.z.object({
     JWT_SECRET: zod_1.z.string().min(32, "JWT_SECRET must contain at least 32 characters"),
     JWT_EXPIRES_IN: zod_1.z.string().default("1d"),
     FRONTEND_URL: zod_1.z.string().min(1).default("http://localhost:3000"),
-    AI_SERVICE_URL: zod_1.z.string().url().default("http://localhost:5001"),
-    USE_MEMORY_DB: zod_1.z.enum(["true", "false"]).default("false"),
+    AI_SERVICE_URL: zod_1.z
+        .string()
+        .url()
+        .default("http://localhost:5001")
+        .transform((url) => url.replace(/\/+$/, "")),
+    USE_MEMORY_DB: zod_1.z
+        .string()
+        .default("false")
+        .transform((v) => (v.trim().toLowerCase() === "true" ? "true" : "false")),
 });
 const result = envSchema.safeParse(process.env);
 if (!result.success) {

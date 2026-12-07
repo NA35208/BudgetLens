@@ -17,15 +17,15 @@ export const updateGroupSchema = z.object({
   defaultSplitRule: z.enum(["equal", "percentage", "exact", "custom"]).optional(),
   currency: z.string().trim().min(3).max(5).toUpperCase().optional(),
   categories: z.array(z.string().trim().min(1).max(50)).optional(),
-  status: z.enum(["active", "archived"]).optional(),
+  status: z.enum(["active", "paused", "archived"]).optional(),
 });
 
 export const addMemberSchema = z.object({
   email: z.string().trim().email("Valid email is required").toLowerCase(),
   name: z.string().trim().min(2).max(100).optional(),
-  role: z.enum(["admin", "member"]).default("member"),
+  role: z.enum(["admin", "member", "viewer"]).default("member"),
 });
 
 export const updateMemberRoleSchema = z.object({
-  role: z.enum(["admin", "member"]),
+  role: z.enum(["admin", "member", "viewer"]),
 });

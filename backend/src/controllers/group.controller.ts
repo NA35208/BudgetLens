@@ -69,7 +69,7 @@ export const createGroup = asyncHandler(async (req: AuthenticatedRequest, res: R
   const user = req.user!;
   const { name, description, type, defaultSplitRule, currency, categories, memberEmails } = req.body;
 
-  const members: { user: Types.ObjectId; role: "admin" | "member"; joinedAt: Date }[] = [
+  const members: { user: Types.ObjectId; role: "admin" | "member" | "viewer"; joinedAt: Date }[] = [
     { user: user._id, role: "admin", joinedAt: new Date() },
   ];
   const addedEmails = new Set<string>([user.email.toLowerCase()]);
@@ -329,7 +329,7 @@ export const updateGroupMemberRole = asyncHandler(async (req: AuthenticatedReque
   if (!member) throw new ApiError(404, "Member not found in this group");
 
   const adminCount = group.members.filter((m) => m.role === "admin").length;
-  if (member.role === "admin" && role === "member" && adminCount <= 1) {
+  if (member.role === "admin" && role !== "admin" && adminCount <= 1) {
     throw new ApiError(400, "Group must have at least one administrator");
   }
 

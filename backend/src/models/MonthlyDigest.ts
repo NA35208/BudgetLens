@@ -61,6 +61,6 @@ const monthlyDigestSchema = new Schema<IMonthlyDigest>(
   { timestamps: true }
 );
 
-monthlyDigestSchema.index({ month: 1, group: 1 });
+monthlyDigestSchema.index({ month: 1, group: 1, generatedBy: 1 });
 
 export const MonthlyDigest = mongoose.model<IMonthlyDigest>("MonthlyDigest", monthlyDigestSchema);

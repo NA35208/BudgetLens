@@ -15,6 +15,7 @@ import {
   Menu,
   Plus,
   Receipt,
+  Settings,
   ShieldAlert,
   ShieldCheck,
   Users,
@@ -34,6 +35,7 @@ const MEMBER_NAV = [
   { href: "/alerts", label: "AI Alerts", icon: ShieldAlert },
   { href: "/digest", label: "Monthly Digest", icon: FileBarChart2 },
   { href: "/notifications", label: "Notifications", icon: Bell },
+  { href: "/settings", label: "Profile & Settings", icon: Settings },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -400,6 +402,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     >
                       <LayoutDashboard className="h-4 w-4 text-[#667085]" />
                       Member Dashboard
+                    </Link>
+                    <Link
+                      href="/settings"
+                      onClick={() => setProfileMenuOpen(false)}
+                      className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-[#101828] hover:bg-slate-50"
+                    >
+                      <Settings className="h-4 w-4 text-[#2563EB]" />
+                      Profile &amp; Preferences
                     </Link>
                     <Link
                       href="/admin"

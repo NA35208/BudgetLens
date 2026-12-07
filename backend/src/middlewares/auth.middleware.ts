@@ -9,7 +9,7 @@ import { asyncHandler } from "../utils/asyncHandler";
 export interface AuthenticatedRequest extends Request {
   user?: IUser;
   group?: IGroup;
-  groupRole?: "admin" | "member";
+  groupRole?: "admin" | "member" | "viewer";
 }
 
 interface JwtPayload {

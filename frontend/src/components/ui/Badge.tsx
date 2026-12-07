@@ -39,7 +39,7 @@ export function severityTone(severity: string): Tone {
 export function statusTone(status: string): Tone {
   if (status === "completed" || status === "active" || status === "confirmed_legit")
     return "success";
-  if (status === "pending" || status === "follow_up" || status === "open")
+  if (status === "pending" || status === "follow_up" || status === "open" || status === "paused")
     return "warning";
   if (status === "cancelled" || status === "suspended") return "danger";
   return "neutral";

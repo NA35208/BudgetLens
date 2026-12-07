@@ -90,7 +90,7 @@ export interface GroupMember {
     avatar?: string;
     role?: string;
   };
-  role: "admin" | "member";
+  role: "admin" | "member" | "viewer";
   joinedAt: string;
 }
 
@@ -104,7 +104,7 @@ export interface GroupItem {
   defaultSplitRule: "equal" | "percentage" | "exact" | "custom";
   currency: string;
   categories: string[];
-  status: "active" | "archived";
+  status: "active" | "paused" | "archived";
   totalSpending?: number;
   expenseCount?: number;
   myNetBalance?: number;
@@ -134,6 +134,13 @@ export interface ExpenseItem {
   notes: string;
   splitMethod: "equal" | "percentage" | "exact" | "custom" | "excluded";
   aiSuggested: boolean;
+  alert?: {
+    _id: string;
+    severity: "info" | "watch" | "review_needed";
+    reviewStatus: string;
+    category: string;
+    reason: string;
+  } | null;
   createdAt: string;
 }
 

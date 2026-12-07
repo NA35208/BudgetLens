@@ -18,13 +18,13 @@ exports.updateGroupSchema = zod_1.z.object({
     defaultSplitRule: zod_1.z.enum(["equal", "percentage", "exact", "custom"]).optional(),
     currency: zod_1.z.string().trim().min(3).max(5).toUpperCase().optional(),
     categories: zod_1.z.array(zod_1.z.string().trim().min(1).max(50)).optional(),
-    status: zod_1.z.enum(["active", "archived"]).optional(),
+    status: zod_1.z.enum(["active", "paused", "archived"]).optional(),
 });
 exports.addMemberSchema = zod_1.z.object({
     email: zod_1.z.string().trim().email("Valid email is required").toLowerCase(),
     name: zod_1.z.string().trim().min(2).max(100).optional(),
-    role: zod_1.z.enum(["admin", "member"]).default("member"),
+    role: zod_1.z.enum(["admin", "member", "viewer"]).default("member"),
 });
 exports.updateMemberRoleSchema = zod_1.z.object({
-    role: zod_1.z.enum(["admin", "member"]),
+    role: zod_1.z.enum(["admin", "member", "viewer"]),
 });

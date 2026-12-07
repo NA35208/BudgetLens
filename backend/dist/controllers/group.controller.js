@@ -290,7 +290,7 @@ exports.updateGroupMemberRole = (0, asyncHandler_1.asyncHandler)(async (req, res
     if (!member)
         throw new ApiError_1.ApiError(404, "Member not found in this group");
     const adminCount = group.members.filter((m) => m.role === "admin").length;
-    if (member.role === "admin" && role === "member" && adminCount <= 1) {
+    if (member.role === "admin" && role !== "admin" && adminCount <= 1) {
         throw new ApiError_1.ApiError(400, "Group must have at least one administrator");
     }
     member.role = role;

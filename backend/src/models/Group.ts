@@ -2,8 +2,8 @@ import mongoose, { Document, Schema, Types } from "mongoose";
 
 export type GroupType = "household" | "family" | "travel" | "other";
 export type SplitMethod = "equal" | "percentage" | "exact" | "custom" | "excluded";
-export type GroupRole = "admin" | "member";
-export type GroupStatus = "active" | "archived";
+export type GroupRole = "admin" | "member" | "viewer";
+export type GroupStatus = "active" | "paused" | "archived";
 
 export interface IGroupMember {
   user: Types.ObjectId;
@@ -41,7 +41,7 @@ export const DEFAULT_GROUP_CATEGORIES = [
 const groupMemberSchema = new Schema<IGroupMember>(
   {
     user: { type: Schema.Types.ObjectId, ref: "User", required: true },
-    role: { type: String, enum: ["admin", "member"], default: "member" },
+    role: { type: String, enum: ["admin", "member", "viewer"], default: "member" },
     joinedAt: { type: Date, default: Date.now },
   },
   { _id: false }
@@ -57,7 +57,7 @@ const groupSchema = new Schema<IGroup>(
     defaultSplitRule: { type: String, enum: ["equal", "percentage", "exact", "custom"], default: "equal" },
     currency: { type: String, default: "MAD", uppercase: true, trim: true },
     categories: { type: [String], default: () => [...DEFAULT_GROUP_CATEGORIES] },
-    status: { type: String, enum: ["active", "archived"], default: "active" },
+    status: { type: String, enum: ["active", "paused", "archived"], default: "active" },
   },
   { timestamps: true }
 );

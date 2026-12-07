@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   HandCoins,
   Plus,
+  Search,
   XCircle,
 } from "lucide-react";
 import { Badge, statusTone } from "@/components/ui/Badge";
@@ -28,6 +29,9 @@ export default function SettlementsPage() {
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("all");
   const [groupFilter, setGroupFilter] = useState("all");
+  const [search, setSearch] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
 
   // Modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -172,6 +176,26 @@ export default function SettlementsPage() {
   const filtered = settlements.filter((s) => {
     if (statusFilter !== "all" && s.status !== statusFilter) return false;
     if (groupFilter !== "all" && s.group?._id !== groupFilter) return false;
+    if (dateFrom) {
+      const ts = new Date(s.paymentDate).getTime();
+      const fromTs = new Date(dateFrom).getTime();
+      if (!Number.isNaN(fromTs) && ts < fromTs) return false;
+    }
+    if (dateTo) {
+      const ts = new Date(s.paymentDate).getTime();
+      const toDate = new Date(dateTo);
+      toDate.setUTCHours(23, 59, 59, 999);
+      if (!Number.isNaN(toDate.getTime()) && ts > toDate.getTime()) return false;
+    }
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      return (
+        s.paidBy?.name.toLowerCase().includes(q) ||
+        s.receivedBy?.name.toLowerCase().includes(q) ||
+        (s.notes || "").toLowerCase().includes(q) ||
+        s.paymentMethod.toLowerCase().includes(q)
+      );
+    }
     return true;
   });
 
@@ -235,6 +259,39 @@ export default function SettlementsPage() {
               </option>
             ))}
           </select>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#667085]" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search member, note, method..."
+              className="w-full rounded-xl border border-[#D0D5DD] bg-white pl-10 pr-3.5 py-2 text-sm focus:border-[#2563EB] focus:outline-none"
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium text-[#667085] shrink-0">From</span>
+            <input
+              type="date"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+              aria-label="Settlement date from"
+              className="w-full rounded-xl border border-[#D0D5DD] bg-white px-3 py-2 text-sm"
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium text-[#667085] shrink-0">To</span>
+            <input
+              type="date"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+              aria-label="Settlement date to"
+              className="w-full rounded-xl border border-[#D0D5DD] bg-white px-3 py-2 text-sm"
+            />
+          </div>
         </div>
 
         {filtered.length === 0 ? (

@@ -49,7 +49,7 @@ exports.DEFAULT_GROUP_CATEGORIES = [
 ];
 const groupMemberSchema = new mongoose_1.Schema({
     user: { type: mongoose_1.Schema.Types.ObjectId, ref: "User", required: true },
-    role: { type: String, enum: ["admin", "member"], default: "member" },
+    role: { type: String, enum: ["admin", "member", "viewer"], default: "member" },
     joinedAt: { type: Date, default: Date.now },
 }, { _id: false });
 const groupSchema = new mongoose_1.Schema({
@@ -61,7 +61,7 @@ const groupSchema = new mongoose_1.Schema({
     defaultSplitRule: { type: String, enum: ["equal", "percentage", "exact", "custom"], default: "equal" },
     currency: { type: String, default: "MAD", uppercase: true, trim: true },
     categories: { type: [String], default: () => [...exports.DEFAULT_GROUP_CATEGORIES] },
-    status: { type: String, enum: ["active", "archived"], default: "active" },
+    status: { type: String, enum: ["active", "paused", "archived"], default: "active" },
 }, { timestamps: true });
 groupSchema.index({ "members.user": 1 });
 groupSchema.index({ status: 1 });

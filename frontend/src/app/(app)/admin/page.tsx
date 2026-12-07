@@ -86,7 +86,7 @@ export default function AdminDashboardPage() {
   const [configGroup, setConfigGroup] = useState<GroupItem | null>(null);
   const [splitRule, setSplitRule] = useState<"equal" | "percentage" | "exact" | "custom">("equal");
   const [categoriesInput, setCategoriesInput] = useState("");
-  const [groupStatus, setGroupStatus] = useState<"active" | "archived">("active");
+  const [groupStatus, setGroupStatus] = useState<"active" | "paused" | "archived">("active");
   const [savingConfig, setSavingConfig] = useState(false);
 
   const loadAdminOverview = useCallback(async () => {
@@ -591,11 +591,12 @@ export default function AdminDashboardPage() {
                 <select
                   value={groupStatus}
                   onChange={(e) =>
-                    setGroupStatus(e.target.value as "active" | "archived")
+                    setGroupStatus(e.target.value as "active" | "paused" | "archived")
                   }
                   className="w-full rounded-xl border border-[#D0D5DD] bg-white px-3.5 py-2.5 text-sm"
                 >
                   <option value="active">Active</option>
+                  <option value="paused">Paused</option>
                   <option value="archived">Archived</option>
                 </select>
               </div>

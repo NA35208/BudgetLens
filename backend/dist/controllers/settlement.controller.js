@@ -11,7 +11,7 @@ const ApiError_1 = require("../utils/ApiError");
 const asyncHandler_1 = require("../utils/asyncHandler");
 exports.listSettlements = (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const userId = req.user._id;
-    const { groupId, status } = req.query;
+    const { groupId, status, dateFrom, dateTo } = req.query;
     let allowedGroupIds = [];
     if (req.user.role === "admin" && req.query.scope === "all") {
         const allGroups = await Group_1.Group.find({}, "_id");
@@ -22,10 +22,32 @@ exports.listSettlements = (0, asyncHandler_1.asyncHandler)(async (req, res) => {
         allowedGroupIds = myGroups.map((g) => g._id);
     }
     const query = { group: { $in: allowedGroupIds } };
-    if (groupId && typeof groupId === "string" && groupId !== "all")
+    if (groupId && typeof groupId === "string" && groupId !== "all") {
+        const isAllowed = allowedGroupIds.some((id) => id.toString() === groupId);
+        if (!isAllowed) {
+            throw new ApiError_1.ApiError(403, "You do not have access to this group's settlements");
+        }
         query.group = new mongoose_1.Types.ObjectId(groupId);
+    }
     if (status && typeof status === "string" && status !== "all")
         query.status = status;
+    if ((dateFrom && typeof dateFrom === "string") || (dateTo && typeof dateTo === "string")) {
+        const dateFilter = {};
+        if (dateFrom && typeof dateFrom === "string") {
+            const d = new Date(dateFrom);
+            if (!Number.isNaN(d.getTime()))
+                dateFilter.$gte = d;
+        }
+        if (dateTo && typeof dateTo === "string") {
+            const d = new Date(dateTo);
+            if (!Number.isNaN(d.getTime())) {
+                d.setUTCHours(23, 59, 59, 999);
+                dateFilter.$lte = d;
+            }
+        }
+        if (Object.keys(dateFilter).length > 0)
+            query.paymentDate = dateFilter;
+    }
     const settlements = await Settlement_1.Settlement.find(query)
         .populate("group", "name currency")
         .populate("paidBy", "name email avatar")
@@ -42,9 +64,15 @@ exports.createSettlement = (0, asyncHandler_1.asyncHandler)(async (req, res) => 
     const group = await Group_1.Group.findById(groupId);
     if (!group)
         throw new ApiError_1.ApiError(404, "Group not found");
-    const isMember = group.members.some((m) => m.user.toString() === user._id.toString()) || user.role === "admin";
-    if (!isMember)
+    const memberEntry = group.members.find((m) => m.user.toString() === user._id.toString());
+    if (!memberEntry && user.role !== "admin")
         throw new ApiError_1.ApiError(403, "You are not a member of this group");
+    if (memberEntry?.role === "viewer" &&
+        user.role !== "admin" &&
+        paidBy !== user._id.toString() &&
+        receivedBy !== user._id.toString()) {
+        throw new ApiError_1.ApiError(403, "Viewers can only record settlements involving themselves");
+    }
     const memberIds = new Set(group.members.map((m) => m.user.toString()));
     if (!memberIds.has(paidBy) || !memberIds.has(receivedBy)) {
         throw new ApiError_1.ApiError(400, "Both payer and receiver must be members of the group");
@@ -150,8 +178,18 @@ exports.getBalancesOverview = (0, asyncHandler_1.asyncHandler)(async (req, res) 
     const userId = req.user._id;
     const { groupId } = req.query;
     const groupQuery = { "members.user": userId };
-    if (groupId && typeof groupId === "string" && groupId !== "all")
-        groupQuery._id = new mongoose_1.Types.ObjectId(groupId);
+    if (groupId && typeof groupId === "string" && groupId !== "all") {
+        const targetGroup = await Group_1.Group.findById(groupId);
+        if (!targetGroup)
+            throw new ApiError_1.ApiError(404, "Group not found");
+        const hasAccess = req.user.role === "admin" ||
+            targetGroup.members.some((m) => m.user.toString() === userId.toString());
+        if (!hasAccess)
+            throw new ApiError_1.ApiError(403, "You do not have access to this group's balances");
+        groupQuery._id = targetGroup._id;
+        if (req.user.role === "admin")
+            delete groupQuery["members.user"];
+    }
     const groups = await Group_1.Group.find(groupQuery).populate("members.user", "name email avatar role");
     const groupIds = groups.map((g) => g._id);
     const [expenses, settlements] = await Promise.all([

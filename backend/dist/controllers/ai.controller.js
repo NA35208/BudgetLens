@@ -48,8 +48,13 @@ exports.listAlerts = (0, asyncHandler_1.asyncHandler)(async (req, res) => {
         allowedGroupIds = myGroups.map((g) => g._id);
     }
     const query = { group: { $in: allowedGroupIds } };
-    if (groupId && typeof groupId === "string" && groupId !== "all")
+    if (groupId && typeof groupId === "string" && groupId !== "all") {
+        const isAllowed = allowedGroupIds.some((id) => id.toString() === groupId);
+        if (!isAllowed) {
+            throw new ApiError_1.ApiError(403, "You do not have access to this group's alerts");
+        }
         query.group = new mongoose_1.Types.ObjectId(groupId);
+    }
     if (severity && typeof severity === "string" && severity !== "all")
         query.severity = severity;
     if (reviewStatus && typeof reviewStatus === "string" && reviewStatus !== "all")
@@ -68,9 +73,13 @@ exports.reviewAlert = (0, asyncHandler_1.asyncHandler)(async (req, res) => {
     const group = await Group_1.Group.findById(alert.group);
     if (!group)
         throw new ApiError_1.ApiError(404, "Group not found");
-    const isMember = group.members.some((m) => m.user.toString() === req.user._id.toString()) || req.user.role === "admin";
-    if (!isMember)
+    const memberEntry = group.members.find((m) => m.user.toString() === req.user._id.toString());
+    if (!memberEntry && req.user.role !== "admin") {
         throw new ApiError_1.ApiError(403, "You do not have access to review this alert");
+    }
+    if (memberEntry?.role === "viewer" && req.user.role !== "admin") {
+        throw new ApiError_1.ApiError(403, "Viewers have read-only access and cannot modify alert status");
+    }
     const { reviewStatus, reviewNotes } = req.body;
     alert.reviewStatus = reviewStatus;
     alert.reviewNotes = reviewNotes ?? alert.reviewNotes;
@@ -108,14 +117,28 @@ exports.getOrGenerateMonthlyDigest = (0, asyncHandler_1.asyncHandler)(async (req
             ? req.body.groupId
             : "all";
     const forceRegenerate = req.method === "POST" || req.query.refresh === "true";
-    const myGroups = await Group_1.Group.find({ "members.user": userId }).populate("members.user", "name email avatar role");
-    const targetGroups = groupId && groupId !== "all" ? myGroups.filter((g) => g._id.toString() === groupId) : myGroups;
-    if (groupId && groupId !== "all" && targetGroups.length === 0) {
-        throw new ApiError_1.ApiError(403, "Group not found or access denied");
+    let targetGroups;
+    if (groupId && groupId !== "all") {
+        const requestedGroup = await Group_1.Group.findById(groupId).populate("members.user", "name email avatar role");
+        if (!requestedGroup) {
+            throw new ApiError_1.ApiError(404, "Group not found");
+        }
+        const hasAccess = req.user.role === "admin" ||
+            requestedGroup.members.some((m) => m.user._id.toString() === userId.toString());
+        if (!hasAccess) {
+            throw new ApiError_1.ApiError(403, "Group not found or access denied");
+        }
+        targetGroups = [requestedGroup];
+    }
+    else {
+        targetGroups = await Group_1.Group.find({ "members.user": userId }).populate("members.user", "name email avatar role");
     }
     const digestGroupObjId = groupId && groupId !== "all" ? new mongoose_1.Types.ObjectId(groupId) : undefined;
+    const cacheFilter = digestGroupObjId
+        ? { month, group: digestGroupObjId }
+        : { month, group: null, generatedBy: req.user._id };
     if (!forceRegenerate) {
-        const existing = await MonthlyDigest_1.MonthlyDigest.findOne({ month, group: digestGroupObjId ?? null }).sort({ updatedAt: -1 });
+        const existing = await MonthlyDigest_1.MonthlyDigest.findOne(cacheFilter).sort({ updatedAt: -1 });
         if (existing) {
             res.status(200).json({ success: true, data: { digest: existing } });
             return;
@@ -201,9 +224,9 @@ exports.getOrGenerateMonthlyDigest = (0, asyncHandler_1.asyncHandler)(async (req
         unusualExpensesCount: unusualExpenses.length,
         outstandingTotal: Number(outstandingTotal.toFixed(2)),
     });
-    const digest = await MonthlyDigest_1.MonthlyDigest.findOneAndUpdate({ month, group: digestGroupObjId ?? null }, {
+    const digest = await MonthlyDigest_1.MonthlyDigest.findOneAndUpdate(cacheFilter, {
         month,
-        group: digestGroupObjId,
+        group: digestGroupObjId ?? null,
         generatedBy: req.user._id,
         currency,
         totalSpending: Number(totalSpending.toFixed(2)),

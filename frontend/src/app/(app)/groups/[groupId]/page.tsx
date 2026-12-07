@@ -18,7 +18,6 @@ import {
   ArrowRight,
   Plus,
   Receipt,
-  Shield,
   Trash2,
   UserPlus,
   Users,
@@ -48,7 +47,7 @@ import {
 
 interface GroupDetailsPayload {
   group: GroupItem;
-  myGroupRole: "admin" | "member";
+  myGroupRole: "admin" | "member" | "viewer";
   balances: GroupBalanceReport;
   expenses: ExpenseItem[];
   settlements: SettlementItem[];
@@ -75,7 +74,7 @@ export default function GroupDetailsPage() {
   const [addMemberOpen, setAddMemberOpen] = useState(false);
   const [memberEmail, setMemberEmail] = useState("");
   const [memberName, setMemberName] = useState("");
-  const [memberRole, setMemberRole] = useState<"member" | "admin">("member");
+  const [memberRole, setMemberRole] = useState<"member" | "admin" | "viewer">("member");
   const [submittingMember, setSubmittingMember] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<{
     userId: string;
@@ -135,7 +134,7 @@ export default function GroupDetailsPage() {
     }
   };
 
-  const handleToggleRole = async (userId: string, nextRole: "admin" | "member") => {
+  const handleToggleRole = async (userId: string, nextRole: "admin" | "member" | "viewer") => {
     if (!groupId) return;
     try {
       await apiRequest(`/groups/${groupId}/members/${userId}`, {
@@ -192,6 +191,7 @@ export default function GroupDetailsPage() {
   const { group, myGroupRole, balances, expenses, settlements, activities, analytics } =
     details;
   const isAdmin = myGroupRole === "admin" || user?.role === "admin";
+  const isViewer = myGroupRole === "viewer" && user?.role !== "admin";
   const myBal =
     balances.memberBalances.find((m) => m.userId === user?.id)?.netBalance ?? 0;
 
@@ -234,13 +234,15 @@ export default function GroupDetailsPage() {
                 Add Member
               </button>
             )}
-            <Link
-              href={`/expenses?new=1&groupId=${group._id}`}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 shadow-sm shadow-blue-600/20"
-            >
-              <Plus className="h-4 w-4" />
-              Add Expense
-            </Link>
+            {!isViewer && (
+              <Link
+                href={`/expenses?new=1&groupId=${group._id}`}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 shadow-sm shadow-blue-600/20"
+              >
+                <Plus className="h-4 w-4" />
+                Add Expense
+              </Link>
+            )}
           </div>
         </div>
 
@@ -352,19 +354,21 @@ export default function GroupDetailsPage() {
                     </span>
                     {isAdmin && mb.userId !== user?.id && (
                       <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() =>
+                        <select
+                          aria-label={`Change role for ${mb.name}`}
+                          value={mb.role}
+                          onChange={(e) =>
                             void handleToggleRole(
                               mb.userId,
-                              mb.role === "admin" ? "member" : "admin"
+                              e.target.value as "admin" | "member" | "viewer"
                             )
                           }
-                          title="Toggle Admin Role"
-                          className="rounded-lg p-1.5 text-[#667085] hover:bg-violet-50 hover:text-[#7C3AED]"
+                          className="rounded-lg border border-[#D0D5DD] bg-white px-2 py-1 text-[11px] font-medium text-[#101828]"
                         >
-                          <Shield className="h-3.5 w-3.5" />
-                        </button>
+                          <option value="member">Member</option>
+                          <option value="viewer">Viewer</option>
+                          <option value="admin">Admin</option>
+                        </select>
                         <button
                           type="button"
                           onClick={() =>
@@ -616,10 +620,11 @@ export default function GroupDetailsPage() {
               </label>
               <select
                 value={memberRole}
-                onChange={(e) => setMemberRole(e.target.value as "member" | "admin")}
+                onChange={(e) => setMemberRole(e.target.value as "member" | "admin" | "viewer")}
                 className="w-full rounded-xl border border-[#D0D5DD] bg-white px-3.5 py-2.5 text-sm focus:border-[#2563EB] focus:outline-none"
               >
                 <option value="member">Member</option>
+                <option value="viewer">Viewer (Limited / Read-Only)</option>
                 <option value="admin">Group Admin</option>
               </select>
             </div>

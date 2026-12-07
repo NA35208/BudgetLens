@@ -48,7 +48,7 @@ export default function GroupsPage() {
   const { showToast } = useToast();
   const [groups, setGroups] = useState<GroupItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "archived">("active");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "paused" | "archived">("active");
   const [search, setSearch] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
   const [editingGroup, setEditingGroup] = useState<GroupItem | null>(null);
@@ -242,7 +242,7 @@ export default function GroupsPage() {
           </div>
 
           <div className="inline-flex rounded-xl border border-[#E4E7EC] bg-white p-1">
-            {(["active", "archived", "all"] as const).map((st) => (
+            {(["active", "paused", "archived", "all"] as const).map((st) => (
               <button
                 key={st}
                 type="button"

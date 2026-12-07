@@ -8,11 +8,12 @@ import {
   Plus,
   Receipt,
   Search,
+  ShieldAlert,
   Sparkles,
   Trash2,
   Wand2,
 } from "lucide-react";
-import { Badge } from "@/components/ui/Badge";
+import { Badge, severityTone } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ConfirmDialog, Modal } from "@/components/ui/Modal";
 import { PageTransition } from "@/components/ui/MotionPrimitives";
@@ -44,6 +45,9 @@ function ExpensesWorkspace() {
   const [filterGroup, setFilterGroup] = useState("all");
   const [filterCategory, setFilterCategory] = useState("all");
   const [filterMethod, setFilterMethod] = useState("all");
+  const [filterAlert, setFilterAlert] = useState<"all" | "flagged" | "normal">("all");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
 
   // Modal & Form state
   const [modalOpen, setModalOpen] = useState(false);
@@ -389,24 +393,33 @@ function ExpensesWorkspace() {
     setSaving(true);
     try {
       if (editingExpense) {
-        await apiRequest(`/expenses/${editingExpense._id}`, {
-          method: "PATCH",
-          body: JSON.stringify({
-            title: title.trim(),
-            description: description.trim(),
-            amount: numAmount,
-            currency,
-            category,
-            paidBy,
-            splitMethod,
-            splitBetween: selectedParticipants,
-            excludedMembers,
-            shares: sharesPayload,
-            expenseDate,
-            notes: notes.trim(),
-          }),
+        const res = await apiRequest<{ expense: ExpenseItem; alert?: unknown }>(
+          `/expenses/${editingExpense._id}`,
+          {
+            method: "PATCH",
+            body: JSON.stringify({
+              title: title.trim(),
+              description: description.trim(),
+              amount: numAmount,
+              currency,
+              category,
+              paidBy,
+              splitMethod,
+              splitBetween: selectedParticipants,
+              excludedMembers,
+              shares: sharesPayload,
+              expenseDate,
+              notes: notes.trim(),
+            }),
+          }
+        );
+        showToast({
+          type: res.alert ? "warning" : "success",
+          title: res.alert ? "Expense updated (AI Alert raised)" : "Expense updated",
+          description: res.alert
+            ? "Unusual expense pattern detected — check AI Alerts."
+            : undefined,
         });
-        showToast({ type: "success", title: "Expense updated" });
       } else {
         const res = await apiRequest<{ expense: ExpenseItem; alert: unknown }>(
           "/expenses",
@@ -479,6 +492,19 @@ function ExpensesWorkspace() {
     if (filterGroup !== "all" && e.group?._id !== filterGroup) return false;
     if (filterCategory !== "all" && e.category !== filterCategory) return false;
     if (filterMethod !== "all" && e.splitMethod !== filterMethod) return false;
+    if (filterAlert === "flagged" && !e.alert) return false;
+    if (filterAlert === "normal" && e.alert) return false;
+    if (dateFrom) {
+      const expTs = new Date(e.expenseDate).getTime();
+      const fromTs = new Date(dateFrom).getTime();
+      if (!Number.isNaN(fromTs) && expTs < fromTs) return false;
+    }
+    if (dateTo) {
+      const expTs = new Date(e.expenseDate).getTime();
+      const toDate = new Date(dateTo);
+      toDate.setUTCHours(23, 59, 59, 999);
+      if (!Number.isNaN(toDate.getTime()) && expTs > toDate.getTime()) return false;
+    }
     if (search.trim()) {
       const q = search.toLowerCase();
       return (
@@ -569,6 +595,42 @@ function ExpensesWorkspace() {
           </select>
         </div>
 
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <select
+            value={filterAlert}
+            onChange={(e) =>
+              setFilterAlert(e.target.value as "all" | "flagged" | "normal")
+            }
+            className="rounded-xl border border-[#D0D5DD] bg-white px-3.5 py-2.5 text-sm focus:border-[#2563EB] focus:outline-none"
+          >
+            <option value="all">All Alert Statuses</option>
+            <option value="flagged">Flagged by AI Alert</option>
+            <option value="normal">No Alert Flag</option>
+          </select>
+
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium text-[#667085] shrink-0">From</span>
+            <input
+              type="date"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+              aria-label="Filter from date"
+              className="w-full rounded-xl border border-[#D0D5DD] bg-white px-3 py-2 text-sm focus:border-[#2563EB] focus:outline-none"
+            />
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium text-[#667085] shrink-0">To</span>
+            <input
+              type="date"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+              aria-label="Filter to date"
+              className="w-full rounded-xl border border-[#D0D5DD] bg-white px-3 py-2 text-sm focus:border-[#2563EB] focus:outline-none"
+            />
+          </div>
+        </div>
+
         {/* Expenses List */}
         {filtered.length === 0 ? (
           <EmptyState
@@ -612,12 +674,18 @@ function ExpensesWorkspace() {
                             <Receipt className="h-4 w-4" />
                           </div>
                           <div>
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <p className="font-semibold text-[#101828]">{exp.title}</p>
                               {exp.aiSuggested && (
                                 <Badge tone="violet">
                                   <Sparkles className="h-3 w-3" />
                                   AI
+                                </Badge>
+                              )}
+                              {exp.alert && (
+                                <Badge tone={severityTone(exp.alert.severity)}>
+                                  <ShieldAlert className="h-3 w-3" />
+                                  {exp.alert.severity.replace("_", " ")}
                                 </Badge>
                               )}
                             </div>
