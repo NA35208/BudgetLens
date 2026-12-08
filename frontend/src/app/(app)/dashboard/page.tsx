@@ -413,7 +413,7 @@ export default function MemberDashboardPage() {
           {/* Group Balances */}
           <FadeInCard
             delay={0.25}
-            className="lg:col-span-5 rounded-2xl border border-[#E4E7EC] bg-white p-6 shadow-xs"
+            className="lg:col-span-6 rounded-2xl border border-[#E4E7EC] bg-white p-6 shadow-xs"
           >
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-base font-semibold text-[#101828]">
@@ -480,7 +480,7 @@ export default function MemberDashboardPage() {
           {/* Pending Settlements */}
           <FadeInCard
             delay={0.28}
-            className="lg:col-span-4 rounded-2xl border border-[#E4E7EC] bg-white p-6 shadow-xs"
+            className="lg:col-span-6 rounded-2xl border border-[#E4E7EC] bg-white p-6 shadow-xs"
           >
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-base font-semibold text-[#101828]">
@@ -541,55 +541,7 @@ export default function MemberDashboardPage() {
             )}
           </FadeInCard>
 
-          {/* Recent Notifications */}
-          <FadeInCard
-            delay={0.3}
-            className="lg:col-span-3 rounded-2xl border border-[#E4E7EC] bg-white p-6 shadow-xs"
-          >
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-base font-semibold text-[#101828]">
-                Notifications
-              </h3>
-              <Link
-                href="/notifications"
-                className="text-xs font-semibold text-[#2563EB] hover:underline"
-              >
-                Center
-              </Link>
-            </div>
-            {data.recentNotifications.length === 0 ? (
-              <p className="text-xs text-[#667085] py-8 text-center">
-                No notifications yet.
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {data.recentNotifications.slice(0, 5).map((n) => (
-                  <Link
-                    key={n._id}
-                    href={n.link || "/notifications"}
-                    className={`block rounded-xl border p-3 transition-colors ${
-                      n.isRead
-                        ? "border-[#EAECF0] bg-white hover:bg-slate-50"
-                        : "border-blue-200 bg-blue-50/40 hover:bg-blue-50"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#101828] truncate">
-                        <Bell className="h-3.5 w-3.5 text-[#2563EB] shrink-0" />
-                        <span className="truncate">{n.title}</span>
-                      </span>
-                    </div>
-                    <p className="mt-1 text-[11px] text-[#667085] line-clamp-2">
-                      {n.message}
-                    </p>
-                    <p className="mt-1 text-[10px] text-slate-400">
-                      {formatRelativeTime(n.createdAt)}
-                    </p>
-                  </Link>
-                ))}
-              </div>
-            )}
-          </FadeInCard>
+
         </div>
 
         {/* Recent Transactions */}
@@ -633,8 +585,8 @@ export default function MemberDashboardPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#EAECF0] text-sm">
-                  {data.recentTransactions.map((tx) => (
-                    <tr key={tx._id} className="hover:bg-slate-50/70 transition-colors">
+                  {data.recentTransactions.slice(0, 3).map((tx) => (
+  <tr key={tx._id} className="hover:bg-slate-50/70 transition-colors">
                       <td className="py-3.5 pr-4">
                         <div className="flex items-center gap-2.5">
                           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F7F9FC] border border-[#E4E7EC] text-[#2563EB]">
